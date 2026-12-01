@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Orphan SKU Mapper</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1b1f24;--mu:#5d6773;--bd:#d9dde3;--ac:#0b6bcb;--ok:#14803c;--wa:#c27800;--lo:#d4572a;--no:#8a94a0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171a;--card:#1e2328;--tx:#e8eaed;--mu:#9aa4af;--bd:#343b43;--ac:#5aa6f5;--ok:#3fb56d;--wa:#e8a33d;--lo:#f07a50;--no:#6b7682;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14171a;--card:#1e2328;--tx:#e8eaed;--mu:#9aa4af;--bd:#343b43;--ac:#5aa6f5;--ok:#3fb56d;--wa:#e8a33d;--lo:#f07a50;--no:#6b7682;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:1150px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:0 0 6px}
+.sub{color:var(--mu);margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:14px;margin-bottom:14px}
+.up{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.up label{display:block;font-weight:600;margin-bottom:6px}.up small{display:block;color:var(--mu);font-weight:400}
+.up input{width:100%;box-sizing:border-box}
+.st{margin-top:6px;font-size:13px}.ok{color:var(--ok)}.err{color:var(--lo)}
+button{background:var(--ac);color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:15px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}button.sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.met{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.m{background:var(--card);border:1px solid var(--bd);border-top:4px solid var(--no);border-radius:8px;padding:10px}.m b{display:block;font-size:24px}.m span{color:var(--mu);font-size:12px}
+.m.ok{border-top-color:var(--ok)}.m.wa{border-top-color:var(--wa)}.m.lo{border-top-color:var(--lo)}.m.ac{border-top-color:var(--ac)}
+.stack{display:flex;height:26px;border-radius:6px;overflow:hidden;background:var(--bd);margin:6px 0}
+.stack i{display:block;height:100%}
+.bg-ok{background:var(--ok)}.bg-wa{background:var(--wa)}.bg-lo{background:var(--lo)}.bg-no{background:var(--no)}.bg-ac{background:var(--ac)}
+.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-bottom:10px}.leg span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:currentColor}
+.l-ok{color:var(--ok)}.l-wa{color:var(--wa)}.l-lo{color:var(--lo)}.l-no{color:var(--no)}.l-ac{color:var(--ac)}.leg b{color:var(--tx);font-weight:600}
+.sec{border-left:5px solid var(--no)}.sec.ok{border-left-color:var(--ok)}.sec.wa{border-left-color:var(--wa)}.sec.lo{border-left-color:var(--lo)}
+.sec h2{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.sec .d{color:var(--mu);font-size:13px;margin:0 0 8px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:700px}
+th,td{border-bottom:1px solid var(--bd);padding:6px 8px;text-align:left;vertical-align:top}th{font-size:12px;color:var(--mu);text-transform:uppercase}
+tr.oh td{background:rgba(127,127,127,.12);font-weight:600}
+.Matched{color:var(--ok)}.Partially{color:var(--wa)}.Missing{color:var(--lo)}
+.warn{color:var(--wa);font-size:13px}
+</style></head><body><main>
+<h1>Orphan SKU Mapper</h1>
+<div class="sub">Map orphan SKUs lying in cages to Packed pending orders. Each scanned unit is allocated to one order only. Multi orders get priority over Single orders.</div>
+<div class="card"><div class="up">
+<div><label for="f1">1. Pack Pendency Report<small>Uses columns: Status (only "Packed"), OrderKey, Sku, OrdQty, Single/Multi, Picked</small></label><input type="file" id="f1" accept=".xlsx,.xls,.xlsm,.csv"><div class="st" id="s1">Not uploaded</div></div>
+<div><label for="f2">2. Orphan SKU Scan Data<small>Any header names for SKU, Location/Cage, Qty (Qty optional)</small></label><input type="file" id="f2" accept=".xlsx,.xls,.xlsm,.csv"><div class="st" id="s2">Not uploaded</div></div>
+</div>
+<div class="bar" style="margin-top:12px"><button id="go" disabled>Find Pending Orders</button><button id="exp" class="sec" disabled>Export to Excel</button><button id="rst" class="sec">Reset</button><button id="tst" class="sec">Run self-test</button><span id="msg" class="st"></span></div></div>
+<div id="out"></div>
+<script>
+//ENGINE_START
+const K=s=>String(s==null?'':s).trim().toUpperCase();
+const normH=s=>String(s==null?'':s).toLowerCase().replace(/[^a-z0-9]/g,'');
+const C={order:['orderkey','orderid','orderno','ordernumber','orderref','ordernum','order'],sku:['sku','skucode','skuid','itemcode','item','article','material','barcode'],
+ status:['status','orderstatus'],qty:['ordqty','orderqty','requiredqty','reqqty','quantity','qty'],type:['singlemulti','singleormulti','ordertype','singlemultiorder'],
+ picked:['picked','pickedtime','pickedat','pickeddate','pickedon','pickedtimestamp','pickeddatetime'],
+ loc:['cagelocation','cagenumber','cageno','cage','location','binlocation','bin','loc','cagelocationno'],sq:['scannedqty','scanqty','quantity','qty','units','count']};
+function fc(h,names){for(const n of names){const i=h.indexOf(n);if(i>=0)return i}for(const n of names){if(n.length<4)continue;const i=h.findIndex(v=>v&&v.includes(n));if(i>=0)return i}return -1}
+function parseSheet(rows,kind){
+ const P=kind==='pend';let hi=-1,c={},first='',ok=false;
+ for(let r=0;r<Math.min(rows.length,15);r++){const raw=rows[r]||[],h=raw.map(normH);
+  if(!first&&h.some(v=>v))first=raw.filter(v=>v!=='').join(', ');
+  const o={s:fc(h,C.sku)};
+  if(P){o.o=fc(h,C.order);o.st=fc(h,C.status);o.q=fc(h,C.qty);o.t=fc(h,C.type);o.pk=fc(h,C.picked);ok=o.s>=0&&o.o>=0&&o.st>=0&&o.q>=0}
+  else{o.l=fc(h,C.loc);o.q=fc(h,C.sq);ok=o.s>=0&&o.l>=0}
+  if(ok){hi=r;c=o;break}}
+ if(hi<0)throw new Error(P?'Pack Pendency: could not find required columns Status, OrderKey, Sku, OrdQty. Columns seen: '+first:'Scan Data: could not find SKU and Location/Cage columns. Columns seen: '+first);
+ const out=[];let blank=0,badq=0,excl=0;const seen=new Set();
+ for(let r=hi+1;r<rows.length;r++){const x=rows[r]||[];const sku=K(x[c.s]);if(!sku){if(x.some(v=>v!==''&&v!=null))blank++;continue}
+  if(P){const st=K(x[c.st]);if(st!=='PACKED'){excl++;if(seen.size<8)seen.add(st||'(blank)');continue}}
+  let q=1;if(c.q>=0&&x[c.q]!==''&&x[c.q]!=null){q=Math.floor(parseFloat(String(x[c.q]).replace(/,/g,'')));if(isNaN(q)){badq++;q=1}}
+  if(q<=0)continue;
+  if(P){const oid=String(x[c.o]==null?'':x[c.o]).trim();if(!oid){blank++;continue}
+   const t=c.t>=0?K(x[c.t]):'';out.push({oid,sku,disp:String(x[c.s]).trim(),q,type:t.includes('MULTI')?'Multi':t.includes('SINGLE')?'Single':'',picked:c.pk>=0?String(x[c.pk]==null?'':x[c.pk]).trim():''})}
+  else out.push({sku,disp:String(x[c.s]).trim(),loc:String(x[c.l]==null?'':x[c.l]).trim()||'(no location)',q})}
+ if(!out.length)throw new Error(P?(excl?'Pack Pendency: no rows with Status = Packed. Statuses found: '+[...seen].join(', '):'Pack Pendency has no usable rows.'):'Scan Data has no usable rows.');
+ return {rows:out,blank,badq,excl};
+}
+function run(pend,scan){
+ const orders=new Map(),stock=new Map(),disp=new Map();
+ for(const p of pend){if(!orders.has(p.oid))orders.set(p.oid,{m:new Map(),pk:new Map(),types:new Set()});const o=orders.get(p.oid);
+  o.m.set(p.sku,(o.m.get(p.sku)||0)+p.q);if(p.type)o.types.add(p.type);
+  if(p.picked){if(!o.pk.has(p.sku))o.pk.set(p.sku,new Set());o.pk.get(p.sku).add(p.picked)}if(!disp.has(p.sku))disp.set(p.sku,p.disp)}
+ let scanTotal=0;
+ for(const s of scan){if(!stock.has(s.sku))stock.set(s.sku,new Map());const m=stock.get(s.sku);m.set(s.loc,(m.get(s.loc)||0)+s.q);scanTotal+=s.q;if(!disp.has(s.sku))disp.set(s.sku,s.disp)}
+ const rem=new Map();for(const [k,m] of stock)rem.set(k,[...m].map(([loc,qty])=>({loc,qty})));
+ const avail=k=>(rem.get(k)||[]).reduce((a,e)=>a+e.qty,0);
+ const take=(k,n)=>{const a=(rem.get(k)||[]).sort((x,y)=>y.qty-x.qty),o=[];for(const e of a){if(n<=0)break;const t=Math.min(e.qty,n);if(t>0){e.qty-=t;n-=t;o.push({loc:e.loc,qty:t})}}return o};
+ const list=[...orders].map(([id,v])=>{const items=[...v.m],tot=items.reduce((a,[,q])=>a+q,0);
+  const type=v.types.has('Multi')?'Multi':v.types.has('Single')?'Single':(tot>1?'Multi':'Single');
+  return {id,items,tot,type,pk:v.pk,al:new Map()}});
+ const done=new Set(),full=o=>o.items.every(([k,q])=>avail(k)>=q),
+  pot=o=>o.items.reduce((a,[k,q])=>a+Math.min(q,avail(k)),0)/o.tot,
+  give=o=>{o.items.forEach(([k,q])=>{const t=Math.min(q,avail(k));if(t>0)o.al.set(k,take(k,t))});done.add(o.id)},
+  byTot=(a,b)=>a.tot-b.tot||(a.id<b.id?-1:1),
+  left=t=>list.filter(o=>!done.has(o.id)&&(!t||o.type===t));
+ // A: Multi orders that can be completed (smallest first)
+ left('Multi').sort(byTot).forEach(o=>{if(full(o))give(o)});
+ // B: Multi orders reaching >=75% get priority over Single orders
+ left('Multi').map(o=>(o.p0=pot(o),o)).sort((a,b)=>b.p0-a.p0||byTot(a,b)).forEach(o=>{if(pot(o)>=0.75)give(o)});
+ // C: Single orders that can be completed
+ left('Single').sort(byTot).forEach(o=>{if(full(o))give(o)});
+ // D: everything else - best potential first (Multi first)
+ left().map(o=>(o.p0=pot(o),o)).sort((a,b)=>(a.type===b.type?0:a.type==='Multi'?-1:1)||b.p0-a.p0||byTot(a,b)).forEach(give);
+ const res={complete:[],partial:[],low:[],none:0,unmatched:[],scanTotal,totalOrders:orders.size,reqUnits:0,matchedUnits:0,bt:{Single:{n:0,c:0,p:0,l:0,z:0},Multi:{n:0,c:0,p:0,l:0,z:0}}};
+ for(const o of list){let matched=0;const rows=[];
+  for(const [k,q] of o.items){const a=o.al.get(k)||[],m=a.reduce((s,e)=>s+e.qty,0);matched+=m;
+   rows.push({sku:disp.get(k)||k,req:q,matched:m,short:q-m,loc:a.map(e=>e.loc+' ('+e.qty+')').join(', '),picked:[...(o.pk.get(k)||[])].join(', '),status:m>=q?'Matched':m>0?'Partially Matched':'Missing'})}
+  o.rows=rows;o.matched=matched;o.pct=matched/o.tot*100;res.reqUnits+=o.tot;res.matchedUnits+=matched;
+  const b=res.bt[o.type];b.n++;
+  if(matched===o.tot){res.complete.push(o);b.c++}else if(o.pct>=50){res.partial.push(o);b.p++}else{res.low.push(o);b.l++;if(!matched){res.none++;b.z++}}}
+ res.complete.sort((a,b)=>a.id<b.id?-1:1);res.partial.sort((a,b)=>b.pct-a.pct);res.low.sort((a,b)=>b.pct-a.pct);
+ for(const [k,a] of rem)for(const e of a)if(e.qty>0)res.unmatched.push({sku:disp.get(k)||k,loc:e.loc,qty:e.qty});
+ res.unmatchedQty=res.unmatched.reduce((a,e)=>a+e.qty,0);res.allocatedQty=scanTotal-res.unmatchedQty;
+ res.completeUnits=res.complete.reduce((a,o)=>a+o.matched,0);
+ return res;
+}
+//ENGINE_END
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let P=null,S=null,R=null,dl=null;
+async function readFile(file,kind,st){
+ try{st.textContent='Reading...';st.className='st';
+  const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false});
+  let last=null;
+  for(const n of wb.SheetNames){try{const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false});const r=parseSheet(rows,kind);
+   st.textContent='✓ '+file.name+' — '+r.rows.length.toLocaleString()+(kind==='pend'?' Packed rows used':' rows')+(r.excl?' ('+r.excl.toLocaleString()+' non-Packed rows ignored)':'')+(r.blank?' ('+r.blank+' incomplete rows skipped)':'')+(r.badq?' ('+r.badq+' non-numeric qty treated as 1)':'');st.className='st ok';return r}catch(e){last=e}}
+  throw last||new Error('Empty workbook');
+ }catch(e){st.textContent='✗ '+e.message;st.className='st err';return null}
+}
+function upd(){$('go').disabled=!(P&&S)}
+$('f1').onchange=async e=>{P=e.target.files[0]?await readFile(e.target.files[0],'pend',$('s1')):null;upd()};
+$('f2').onchange=async e=>{S=e.target.files[0]?await readFile(e.target.files[0],'scan',$('s2')):null;upd()};
+$('rst').onclick=()=>{P=S=R=null;$('f1').value=$('f2').value='';$('s1').textContent=$('s2').textContent='Not uploaded';$('s1').className=$('s2').className='st';$('out').innerHTML='';$('msg').textContent='';$('exp').disabled=true;upd()};
+$('go').onclick=()=>{$('msg').textContent='Processing...';$('msg').className='st';$('go').disabled=true;setTimeout(()=>{try{R=run(P.rows,S.rows);render(R);$('exp').disabled=false;$('msg').textContent=''}catch(e){$('msg').textContent='Error: '+e.message;$('msg').className='st err'}upd()},30)};
+const LIM=300,pc=(n,t)=>t?(n/t*100).toFixed(1)+'%':'0%';
+function ordTable(arr){
+ if(!arr.length)return '<div class="d">None.</div>';
+ let h='<div class="tw"><table><tr><th>Order ID</th><th>SKU</th><th>Required</th><th>Matched</th><th>Missing</th><th>Cage / Location</th><th>Picked Time</th><th>Status</th></tr>';
+ arr.slice(0,LIM).forEach(o=>{h+='<tr class="oh"><td colspan="8">'+esc(o.id)+' ['+o.type+'] — '+o.matched+' of '+o.tot+' units ('+o.pct.toFixed(1)+'%)</td></tr>';
+  o.rows.forEach(r=>{h+='<tr><td>'+esc(o.id)+'</td><td>'+esc(r.sku)+'</td><td>'+r.req+'</td><td>'+r.matched+'</td><td>'+r.short+'</td><td>'+esc(r.loc||'—')+'</td><td>'+esc(r.picked||'—')+'</td><td class="'+r.status.split(' ')[0]+'">'+r.status+'</td></tr>'})});
+ h+='</table></div>';if(arr.length>LIM)h+='<div class="warn">Showing first '+LIM+' of '+arr.length+' orders. The Excel export contains all.</div>';return h}
+const stack=s=>'<div class="stack">'+s.map(x=>'<i class="bg-'+x[0]+'" style="width:'+x[1]+'%" title="'+x[2]+'"></i>').join('')+'</div>';
+const leg=s=>'<div class="leg">'+s.map(x=>'<span class="l-'+x[0]+'"><b>'+x[1]+'</b> '+x[2]+'</span>').join('')+'</div>';
+function render(r){
+ const T=r.totalOrders,w=n=>T?n/T*100:0,nz=r.low.length-r.none;
+ let h='<div class="met"><div class="m ac"><b>'+T.toLocaleString()+'</b><span>Packed orders uploaded</span></div><div class="m ac"><b>'+r.scanTotal.toLocaleString()+'</b><span>Scanned SKU qty</span></div><div class="m ok"><b>'+r.complete.length.toLocaleString()+'</b><span>Fully matched orders</span></div><div class="m wa"><b>'+r.partial.length.toLocaleString()+'</b><span>Partially matched (50%+)</span></div><div class="m lo"><b>'+r.low.length.toLocaleString()+'</b><span>Low / no match (&lt;50%)</span></div><div class="m"><b>'+r.unmatchedQty.toLocaleString()+'</b><span>Unmatched SKU qty</span></div></div>';
+ h+='<div class="card"><h2>Order match summary — matched vs uploaded</h2>'+stack([['ok',w(r.complete.length),'Fully matched'],['wa',w(r.partial.length),'Partial 50%+'],['lo',w(nz),'Low match &lt;50%'],['no',w(r.none),'No match']])
+  +leg([['ok',r.complete.length+' ('+pc(r.complete.length,T)+')','fully matched'],['wa',r.partial.length+' ('+pc(r.partial.length,T)+')','partially matched (50%+)'],['lo',nz+' ('+pc(nz,T)+')','low match (&lt;50%)'],['no',r.none+' ('+pc(r.none,T)+')','no match']]);
+ h+='<div class="tw"><table style="min-width:520px"><tr><th>Order type</th><th>Uploaded</th><th>Fully</th><th>Partial 50%+</th><th>Low &lt;50%</th><th>No match</th></tr>';
+ for(const t of ['Multi','Single']){const b=r.bt[t];h+='<tr><td>'+t+'</td><td>'+b.n+'</td><td class="Matched">'+b.c+' ('+pc(b.c,b.n)+')</td><td class="Partially">'+b.p+' ('+pc(b.p,b.n)+')</td><td class="Missing">'+(b.l-b.z)+'</td><td>'+b.z+'</td></tr>'}
+ h+='</table></div><h2 style="margin-top:14px">Unit coverage</h2><div class="d">Units required by all uploaded orders vs units found in scan data</div>'+stack([['ok',r.reqUnits?r.matchedUnits/r.reqUnits*100:0,'Matched'],['no',r.reqUnits?(r.reqUnits-r.matchedUnits)/r.reqUnits*100:0,'Not found']])
+  +leg([['ok',r.matchedUnits.toLocaleString()+' ('+pc(r.matchedUnits,r.reqUnits)+')','units matched'],['no',(r.reqUnits-r.matchedUnits).toLocaleString(),'units not found (of '+r.reqUnits.toLocaleString()+' required)']]);
+ const sc=r.scanTotal,oth=r.allocatedQty-r.completeUnits;
+ h+='<h2>Scanned stock usage</h2>'+stack([['ok',sc?r.completeUnits/sc*100:0,'In complete orders'],['wa',sc?oth/sc*100:0,'In partial/low orders'],['no',sc?r.unmatchedQty/sc*100:0,'Unmatched']])
+  +leg([['ok',r.completeUnits.toLocaleString(),'units in complete orders'],['wa',oth.toLocaleString(),'units in partial / low orders'],['no',r.unmatchedQty.toLocaleString(),'unmatched units']])+'</div>';
+ const sec=(cls,t,n,d,body)=>'<div class="card sec '+cls+'"><h2><span>'+t+'</span><span>'+n+'</span></h2><div class="d">'+d+'</div>'+body+'</div>';
+ const sum=a=>a.reduce((s,o)=>s+o.matched,0);
+ h+=sec('ok','1. Complete Orders',r.complete.length+' orders',sum(r.complete)+' units ready to retrieve and pack.',ordTable(r.complete));
+ h+=sec('wa','2. Partially Matched Orders (50% or above)',r.partial.length+' orders',sum(r.partial)+' units matched; see Missing column.',ordTable(r.partial));
+ h+=sec('lo','3. Low Match (below 50%) / No Match',r.low.length+' orders','Screen lists orders with some match ('+nz+'); '+r.none.toLocaleString()+' orders with no match are included in the Excel export.',ordTable(r.low.filter(o=>o.matched>0)));
+ let u='<div class="tw"><table style="min-width:400px"><tr><th>SKU</th><th>Location</th><th>Qty</th></tr>'+r.unmatched.slice(0,1000).map(e=>'<tr><td>'+esc(e.sku)+'</td><td>'+esc(e.loc)+'</td><td>'+e.qty+'</td></tr>').join('')+'</table></div>';
+ if(r.unmatched.length>1000)u+='<div class="warn">Showing first 1000 rows; export has all.</div>';
+ h+=sec('','4. Unmatched / Unallocated SKUs',r.unmatchedQty+' units','Scanned stock not allocated to any order (remaining orphan inventory).',r.unmatched.length?u:'<div class="d">None.</div>');
+ $('out').innerHTML=h}
+function sheetFor(arr){const a=[['Order ID','Order Type','SKU','Required Qty','Matched Qty','Missing Qty','Cage Number / Location','Picked Time','Match Status','Order Match %']];
+ arr.forEach(o=>o.rows.forEach(r=>a.push([o.id,o.type,r.sku,r.req,r.matched,r.short,r.loc,r.picked,r.status,+o.pct.toFixed(1)])));return XLSX.utils.aoa_to_sheet(a)}
+async function getDl(){for(let i=0;i<20;i++){if(window.claude&&window.claude.use){try{return await window.claude.use('downloads')}catch(e){return null}}await new Promise(r=>setTimeout(r,250))}return null}
+$('exp').onclick=async()=>{
+ if(!R)return;const wb=XLSX.utils.book_new(),T=R.totalOrders;
+ const sm=[['Metric','Value'],['Packed orders uploaded',T],['Scanned SKU qty',R.scanTotal],['Fully matched orders',R.complete.length],['Partially matched orders (50%+)',R.partial.length],['Low match orders (<50%, incl. no match)',R.low.length],['  of which no match',R.none],['Required units',R.reqUnits],['Matched units',R.matchedUnits],['Unmatched scanned units',R.unmatchedQty],[],['Order type','Uploaded','Fully','Partial 50%+','Low <50%','No match']];
+ ['Multi','Single'].forEach(t=>{const b=R.bt[t];sm.push([t,b.n,b.c,b.p,b.l-b.z,b.z])});
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sm),'Summary');
+ XLSX.utils.book_append_sheet(wb,sheetFor(R.complete),'Complete Orders');
+ XLSX.utils.book_append_sheet(wb,sheetFor(R.partial),'Partially Matched (50%+)');
+ XLSX.utils.book_append_sheet(wb,sheetFor(R.low),'Low (under 50%) & No Match');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['SKU','Location','Unallocated Qty']].concat(R.unmatched.map(e=>[e.sku,e.loc,e.qty]))),'Unmatched SKUs');
+ const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+ try{if(!dl)dl=await getDl();
+  if(dl){await dl.save({filename:'orphan_sku_matching_results.xlsx',data:new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})});$('msg').textContent='Export ready.';$('msg').className='st ok'}
+  else{XLSX.writeFile(wb,'orphan_sku_matching_results.xlsx');$('msg').textContent='Export started (browser download).';$('msg').className='st ok'}}
+ catch(e){if(e&&e.code==='declined'){$('msg').textContent='Save cancelled.'}else{$('msg').textContent='Could not save: '+(e&&e.message||e);$('msg').className='st err'}}};
+function selfTest(){
+ const T=[],ck=(n,c)=>T.push((c?'PASS ':'FAIL ')+n);
+ const p=(o,s,q,t,pk)=>({oid:o,sku:K(s),disp:s,q,type:t||'',picked:pk||''}),sc=(s,l,q)=>({sku:K(s),disp:s,loc:l,q:q||1});
+ let r=run([p('O1','A',1,'Multi'),p('O1','B',1),p('O1','C',1)],[sc('A','C1-01'),sc('B','C1-02'),sc('C','C1-07')]);
+ ck('multi-SKU complete',r.complete.length===1&&r.complete[0].pct===100&&r.unmatchedQty===0);
+ r=run([p('O1','A',2),p('O1','B',1)],[sc('A','L1'),sc('B','L2')]);
+ ck('shortage -> partial 66.7%, short 1',r.partial.length===1&&r.partial[0].rows[0].short===1);
+ r=run([p('O1','A',1),p('O2','A',1)],[sc('A','L1')]);
+ ck('no duplicate allocation',r.complete.length===1&&r.low.length===1&&r.none===1);
+ r=run([p('O1','A',1),p('O1','A',1),p('O1','A',1),p('O1','A',1)],[sc('A','L1',2),sc('A','L2'),sc('A','L3')]);
+ ck('row-per-unit + multi-location',r.complete.length===1&&r.complete[0].rows[0].req===4&&r.complete[0].rows[0].loc.includes('L3'));
+ r=run([p('O1','A',4)],[sc('A','L1',3)]);ck('75% partial',r.partial.length===1&&Math.round(r.partial[0].pct)===75);
+ r=run([p('O1','A',2)],[sc('A','L1')]);ck('exactly 50% is partial',r.partial.length===1&&r.low.length===0);
+ r=run([p('O1','A',3),p('O1','B',1)],[sc('A','L1')]);ck('25% low match',r.low.length===1&&r.partial.length===0);
+ r=run([p('O1','A',1),p('O2','Q',1)],[sc('A','L1')]);ck('no-match order goes to low list',r.low.length===1&&r.none===1&&r.low[0].id==='O2');
+ r=run([p('O1','A',1)],[sc('A','L1'),sc('Z','L9',2)]);ck('unmatched SKUs',r.unmatchedQty===2&&r.unmatched[0].sku==='Z');
+ r=run([p('S1','A',1,'Single'),p('M1','A',1,'Multi'),p('M1','B',1,'Multi')],[sc('A','L1'),sc('B','L2')]);
+ ck('Multi completes before Single',r.complete.length===1&&r.complete[0].id==='M1'&&r.none===1);
+ r=run([p('S1','A',1,'Single'),p('M1','A',3,'Multi'),p('M1','B',1,'Multi')],[sc('A','L1',3)]);
+ ck('Multi at 75% beats Single',r.partial.length===1&&r.partial[0].id==='M1'&&r.complete.length===0&&r.none===1);
+ r=run([p('S1','A',1,'Single'),p('M1','A',2,'Multi'),p('M1','B',2,'Multi')],[sc('A','L1')]);
+ ck('Multi below 75% does not block Single',r.complete.length===1&&r.complete[0].id==='S1');
+ r=run([p('O1','A',1,'Single','2026-11-30 10:15:00')],[sc('A','L1')]);ck('picked time carried',r.complete[0].rows[0].picked==='2026-11-30 10:15:00');
+ const rows=[['OrderKey','Status','Sku','OrderQty','Single/Multi','Picked'],['X1','Packed','A',1,'Single','t1'],['X2','Shipped','A',1,'Single','t2']];
+ const pr=parseSheet(rows,'pend');ck('only Packed rows used',pr.rows.length===1&&pr.excl===1&&pr.rows[0].picked==='t1');
+ const sr=parseSheet([['Item Code','Cage No','Scanned Qty'],['A','C1',2]],'scan');ck('flexible scan headers',sr.rows[0].q===2&&sr.rows[0].loc==='C1');
+ return {T,bad:T.filter(x=>x[0]==='F').length}}
+$('tst').onclick=()=>{const t=selfTest();$('out').innerHTML='<div class="card"><h2>Self-test: '+(t.bad?t.bad+' FAILED':'all '+t.T.length+' passed')+'</h2><pre>'+t.T.join('\n')+'</pre></div>'};
+</script></main></body></html>
